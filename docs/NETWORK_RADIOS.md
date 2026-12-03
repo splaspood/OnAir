@@ -14,6 +14,7 @@ address, press **Connect**. It is then in the Radio list with the others and is 
 | **SDR++** started as `sdrpp --server` | SDR++ server | 5259 | whatever SDR++ supports, one client at a time |
 | **KiwiSDR** (local or public), **Web-888** | KiwiSDR | 8073 | HF 0-30 MHz, 12 kHz of IQ; **Find KiwiSDR…** lists public ones |
 | **ExpertSDR3 TCI** (SunSDR) | TCI (network) | 50001 | SunSDR radios, receive only |
+| **sdroxide TCI Server** | sdroxide (TCI) | 50001 | IQ from a radio managed by sdroxide, receive only |
 | **SDRconnect** WebSocket server | SDRplay nRSP-ST (SDRconnect) | 5454 | the network RSP |
 | PlutoSDR | PlutoSDR (by IP) | libiio | `192.168.2.1` over USB gadget, or its Ethernet address |
 | Hermes Lite 2 / Red Pitaya | Hermes Lite 2 / Red Pitaya | 1024 (UDP) | found by itself on the LAN (Search) |
@@ -114,6 +115,16 @@ the receiver, so the gain slider does nothing here; the server's AGC stays as it
 - If OnAir connects but no IQ arrives, the radio is probably switched off in ExpertSDR3 (power button); the log says "no IQ arrived".
 - Tested only against a fake server that follows the TCI 1.9 specification. Unverified without a real ExpertSDR3: the URL path, whether the server
   accepts the VFO being moved with the DDS, and the exact meaning of `length` in the block header (the payload size is used).
+
+## sdroxide (TCI), receive only
+
+1. In sdroxide, select an IQ-capable radio and enable **TCI Server** under **Settings > Servers**. An audio-only input cannot supply IQ.
+2. In OnAir, choose **Add network radio… > sdroxide (TCI)**. Enter the sdroxide computer's address and its TCI port (usually **50001**, not the sdroxide web UI port **4950**). Connect, then select the new radio and press Play.
+3. For another computer, bind the TCI server to a reachable private address and allow the port only on a trusted network or VPN. TCI has no authentication or encryption; do not expose it to the internet. Leave **Allow TX** off in sdroxide if it isn't needed by other clients.
+
+OnAir decodes the received IQ locally. Gain and antenna stay under sdroxide's control. The requested rate is limited by the server's configured IQ span and by OnAir's 2 Msps limit; the actual rate can differ because sdroxide decimates to a hardware-dependent rate. Wide modes need a fast enough source rate and network connection.
+
+Tuning changes the shared radio in sdroxide. Other clients can move the same centre or change the shared IQ rate; use a dedicated radio or coordinate with the other operators. OnAir never sends transmit or audio commands.
 
 ## rtl_tcp sample rates and what limits them
 

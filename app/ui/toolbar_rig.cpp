@@ -151,7 +151,8 @@ void netRadioWindow(App& a) {
     if (!ImGui::Begin(trw("Network radios"), &a.netAddOpen, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) { ImGui::End(); return; }
     const bool busy = a.netAddProbe != nullptr;
     ImGui::BeginDisabled(busy);
-    static const char* kTypes[] = {"PlutoSDR (by IP)", "rtl_tcp", "SoapyRemote", "SpyServer", "Hermes Lite 2", "Red Pitaya", "SDR++ server", "SDRplay nRSP-ST (SDRconnect)", "KiwiSDR / Web-888 / UberSDR", "SoapySDR (device string)", "TCI (network)", "Web SDR: OpenWebRX", "IQ stream", "IQ stream (UDP)", "ANAN / OpenHPSDR (Protocol 2)"};
+    static const char* kTypes[] = {"PlutoSDR (by IP)", "rtl_tcp", "SoapyRemote", "SpyServer", "Hermes Lite 2", "Red Pitaya", "SDR++ server", "SDRplay nRSP-ST (SDRconnect)", "KiwiSDR / Web-888 / UberSDR", "SoapySDR (device string)", "TCI (network)", "Web SDR: OpenWebRX", "IQ stream", "IQ stream (UDP)", "ANAN / OpenHPSDR (Protocol 2)", "sdroxide (TCI)"};
+    static_assert(IM_ARRAYSIZE(kTypes) == NetRadio::Sdroxide + 1);
     ImGui::SetNextItemWidth(200 * gUi);
     if (ImGui::Combo("Type", &a.netAddType, kTypes, IM_ARRAYSIZE(kTypes))) {
         const auto t = (NetRadio::Type)a.netAddType;
@@ -190,6 +191,9 @@ void netRadioWindow(App& a) {
     if (a.netAddType == NetRadio::Tci)
         helpHint(tr("About TCI"), tr("TCI: the Transceiver Control Interface of ExpertSDR3 (and SunSDR or other programs with a TCI server), port 50001. Turn its TCI server on and type "
                                      "that computer's address. OnAir only receives (the IQ stream, 48 to 384 kHz); it never transmits. No password is needed."));
+    if (a.netAddType == NetRadio::Sdroxide)
+        helpHint(tr("About sdroxide"), tr("Enable TCI Server in sdroxide Settings > Servers. Use its TCI port (usually 50001), not the web UI port (4950). "
+                                     "OnAir receives IQ and changes the shared tuning, but never transmits. TCI has no password: use it on a trusted network."));
     if (a.netAddType == NetRadio::OpenWebRx) {
         ImGui::SetNextItemWidth(200 * gUi);
         ImGui::InputTextWithHint(tr("Path"), tr("blank for the usual /ws/"), a.netAddRemote, sizeof a.netAddRemote);

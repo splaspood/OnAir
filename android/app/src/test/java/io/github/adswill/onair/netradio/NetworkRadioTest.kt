@@ -60,6 +60,10 @@ class NetworkRadioTest {
         assertFalse(NetRadioType.SOAPY_REMOTE in NetRadioType.offered)
         assertTrue(NetRadioType.offered.containsAll(listOf(NetRadioType.RTL_TCP, NetRadioType.SPYSERVER, NetRadioType.KIWISDR, NetRadioType.TCI, NetRadioType.SDRPP)))
         assertEquals("sdrpp,10.0.0.5,5259", NetworkRadio(NetRadioType.SDRPP, "10.0.0.5", 0).spec)
+        assertTrue(NetRadioType.SDROXIDE in NetRadioType.offered)
+        assertEquals("sdroxide,10.0.0.5,50001", NetworkRadio(NetRadioType.SDROXIDE, "10.0.0.5", 0).spec)
+        val remote = NetworkRadio(NetRadioType.SDROXIDE, "host.local", 50002)
+        assertEquals(listOf(remote), NetworkRadio.parseList(remote.spec))
         for (t in NetRadioType.entries) assertEquals(t, NetRadioType.ofKey(t.key))
     }
 }

@@ -35,6 +35,8 @@ pub const IQ_STREAM: u32 = 12;
 pub const IQ_STREAM_UDP: u32 = 13;
 /// ANAN / OpenHPSDR Protocol 2 radio (ANAN-7000DLE, 8000DLE, G2 / Saturn), UDP.
 pub const HPSDR2: u32 = 14;
+/// sdroxide's built-in TCI server (not its web UI), receive only.
+pub const SDROXIDE: u32 = 15;
 
 /// The key of a type in the settings text (an unknown type is written as rtl_tcp).
 pub fn type_key(t: u32) -> &'static str {
@@ -53,6 +55,7 @@ pub fn type_key(t: u32) -> &'static str {
         IQ_STREAM => "iqstream",
         IQ_STREAM_UDP => "iqstreamudp",
         HPSDR2 => "hpsdr2",
+        SDROXIDE => "sdroxide",
         _ => "rtltcp",
     }
 }
@@ -74,6 +77,7 @@ pub fn type_name(t: u32) -> &'static str {
         IQ_STREAM => "IQ stream",
         IQ_STREAM_UDP => "IQ stream (UDP)",
         HPSDR2 => "ANAN / OpenHPSDR (Protocol 2)",
+        SDROXIDE => "sdroxide (TCI)",
         _ => "rtl_tcp",
     }
 }
@@ -89,7 +93,7 @@ pub fn default_port(t: u32) -> i32 {
         NRSP_ST => 5454,
         KIWI_SDR | OPENWEBRX => 8073,
         SOAPY_ARGS => 0,
-        TCI => 50001,
+        TCI | SDROXIDE => 50001,
         IQ_STREAM | IQ_STREAM_UDP => 12000,
         _ => 1234,
     }
@@ -178,6 +182,7 @@ fn type_from_key(t: &[u8]) -> Option<u32> {
         b"iqstream" => IQ_STREAM,
         b"iqstreamudp" => IQ_STREAM_UDP,
         b"hpsdr2" => HPSDR2,
+        b"sdroxide" => SDROXIDE,
         _ => return None,
     })
 }
@@ -334,6 +339,20 @@ mod kiwi_tests {
         let mut out = [0u8; 64];
         let len = format(&radios[..1], &arena, &mut out);
         assert_eq!(&out[..len], b"tci,192.168.1.5,50001");
+    }
+
+    #[test]
+    fn sdroxide_uses_the_tci_port_and_keeps_its_own_type() {
+        let text = b"sdroxide,localhost,0;sdroxide,station.local,50002";
+        let mut radios = [Radio::default(); 2];
+        let mut arena = [0u8; 64];
+        assert_eq!(parse(text, &mut radios, &mut arena), 2);
+        assert_eq!((radios[0].kind, radios[1].kind), (SDROXIDE, SDROXIDE));
+        assert_eq!(port_of(SDROXIDE, radios[0].port), 50001);
+        assert_eq!(port_of(SDROXIDE, radios[1].port), 50002);
+        let mut out = [0u8; 64];
+        let len = format(&radios, &arena, &mut out);
+        assert_eq!(&out[..len], text);
     }
 }
 

@@ -106,6 +106,7 @@ inline const char* radioBlurb(const std::string& board, const std::string& name)
         {"rfnm", N_("RFNM: a wideband radio board with one or two daughter boards, on USB or the network.")},
         {"nrspst", N_("SDRplay nRSP-ST: a network radio, used through SDRconnect running on a computer.")},
         {"tci", N_("TCI: a radio of the ExpertSDR family (SunSDR and others) on the network. Receive only.")},
+        {"sdroxide", N_("sdroxide: a receive-only IQ stream from the server's TCI port. Tuning is shared with the server.")},
         {"sdrpp", N_("SDR++ server: a radio shared by another computer running SDR++.")},
         {"audio", N_("A sound card or a web radio used as the input.")},
         {"hackrf", N_("HackRF: covers 1 MHz to 6 GHz with a wide view, and can transmit. Less sensitive than an RTL-SDR.")},

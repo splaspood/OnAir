@@ -368,7 +368,7 @@ std::unique_ptr<IqSource> makeRtlTcp(const DeviceInfo& d) { return std::make_uni
 void applyRadioOptionCaps(DeviceInfo& d, const TuneSettings& t) {
     if (d.kind == DeviceInfo::Native && d.board == "spyserver") { native::spyServerCaps(d); return; }   // as the server was last seen
     if (d.kind == DeviceInfo::Native && d.board == "nrspst") { native::nrspStCaps(d); return; }
-    if (d.kind == DeviceInfo::Native && d.board == "tci") { native::tciCaps(d); return; }
+    if (d.kind == DeviceInfo::Native && (d.board == "tci" || d.board == "sdroxide")) { native::tciCaps(d); return; }
     if (d.kind == DeviceInfo::Native && d.board == "kiwisdr") { native::kiwiSdrCaps(d); return; }
     if (d.kind == DeviceInfo::Native && d.board == "openwebrx") { native::openWebRxCaps(d); return; }
     if (d.kind == DeviceInfo::Native && d.board == "sdrpp") { native::sdrppCaps(d); return; }          // its rates, gain and controls as last seen

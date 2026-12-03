@@ -33,7 +33,7 @@ template <class F> static bool eventually(F f, int ms = 4000) {
 }
 
 struct Fake {
-    enum Mode { Tci, Plain, Silent } mode = Tci;
+    enum Mode { Tci, Sdroxide, SdroxideAudioOnly, Plain, Silent } mode = Tci;
     sock_t ls = kBadSock;
     int port = 0;
     std::thread th;
@@ -44,6 +44,7 @@ struct Fake {
     bool streaming = false;
     std::atomic<bool> radioOn{false};
     std::atomic<uint32_t> rate{48000}, rx{0};
+    std::atomic<int> ddsOffset{0};  // sdroxide moves the LO off the requested centre
 
     bool has(const std::string& l) { std::lock_guard<std::mutex> lk(mu); for (auto& x : log) if (x == l) return true; return false; }
     int count(const std::string& l) { std::lock_guard<std::mutex> lk(mu); int n = 0; for (auto& x : log) n += x == l; return n; }
@@ -124,6 +125,10 @@ struct Fake {
             wsSend(c, 1, "protocol:ExpertSDR3,1.9;device:SunSDR2DX;receive_only:false;trx_count:2;vfo_limits:10000,30000000;");
             wsSend(c, 1, "if_limits:-24000,24000;modulations_list:AM,LSB,USB;ready;");
             if (sendStop) wsSend(c, 1, "stop;");   // the radio is switched off: no IQ until "start"
+        } else if (mode == Sdroxide || mode == SdroxideAudioOnly) {
+            wsSend(c, 1, "protocol:sdroxide,1.9;device:sdroxide;trx_count:1;vfo_limits:0,30000000;if_limits:-120000,120000;dds:0,7100000;");
+            if (mode == Sdroxide) wsSend(c, 1, "iq_samplerate:240000;");
+            wsSend(c, 1, "start;ready;");
         }
         int tick = 0;
         while (run) {
@@ -162,7 +167,16 @@ struct Fake {
                 if (cm.first == "start") radioOn = true;
                 else if (cm.first == "iq_start") { streaming = true; rx = cm.second.empty() ? 0 : (uint32_t)atoi(cm.second[0].c_str()); }
                 else if (cm.first == "iq_stop") streaming = false;
-                else if (cm.first == "iq_samplerate" && !cm.second.empty()) rate = (uint32_t)atoi(cm.second[0].c_str());
+                else if (cm.first == "iq_samplerate" && !cm.second.empty()) {
+                    const auto want = (uint32_t)atoi(cm.second[0].c_str());
+                    if (mode == Sdroxide) {
+                        wsSend(c, 1, "iq_samplerate:" + cm.second[0] + ";");  // echoed before decimation is applied
+                        rate = 240000 / std::max(1u, (240000 + want / 2) / std::max(1u, want));
+                    } else rate = want;
+                } else if (mode == Sdroxide && cm.first == "dds" && cm.second.size() == 2) {
+                    wsSend(c, 1, line + ";");
+                    if (ddsOffset) wsSend(c, 1, "dds:0," + std::to_string(std::stoll(cm.second[1]) + ddsOffset) + ";");
+                }
             }
         }
     }
@@ -321,6 +335,71 @@ int main() {
             s3->stop();
         }
         f2.stop();
+    }
+
+    // sdroxide's headless/web server exposes raw IQ on its separate TCI port.
+    {
+        Fake f; f.mode = Fake::Tci; CHECK(f.start());
+        NetRadio remote{NetRadio::Sdroxide, "127.0.0.1", f.port, {}};
+        std::string e;
+        CHECK(!probeNetRadio(remote, 1000, e) && e.find("sdroxide TCI greeting") != std::string::npos);
+        CHECK(!f.anyPrefix("dds:") && !f.anyPrefix("iq_"));
+        f.stop();
+    }
+    {
+        Fake f; f.mode = Fake::SdroxideAudioOnly; CHECK(f.start());
+        NetRadio remote{NetRadio::Sdroxide, "127.0.0.1", f.port, {}};
+        std::string e;
+        CHECK(!probeNetRadio(remote, 1000, e) && e.find("did not advertise an IQ stream") != std::string::npos);
+        f.stop();
+    }
+    {
+        Fake f; f.mode = Fake::Sdroxide; CHECK(f.start());
+        NetRadio remote{NetRadio::Sdroxide, "127.0.0.1", f.port, {}};
+        CHECK(netRadioDefaultPort(remote.type) == 50001 && std::string(netRadioTypeName(remote.type)) == "sdroxide (TCI)");
+        CHECK(netRadiosFromString(netRadiosToString({remote})) == std::vector<NetRadio>{remote});
+        std::string e;
+        CHECK(probeNetRadio(remote, 2000, e));
+        CHECK(!f.anyPrefix("dds:") && !f.anyPrefix("iq_"));   // probing does not change the shared radio
+        const auto devices = netRadioDevices({remote});
+        CHECK(devices.size() == 1);
+        if (devices.size() == 1) {
+            const auto& device = devices.front();
+            CHECK(device.board == "sdroxide" && device.name == netRadioDeviceName(remote) && !device.canTransmit && device.settings.empty());
+            CHECK(device.minRateHz == 48000 && device.maxRateHz == 240000 && device.maxFreqHz == 30e6);
+            IqRing r(1u << 16);
+            auto source = makeNativeSource(device);
+            CHECK(source != nullptr);
+            if (source) {
+                TuneSettings t; t.centerHz = 7.1e6; t.sampleRate = 96000;
+                t.radio["receiver"] = "1";   // sdroxide only serves receiver 0
+                CHECK(source->start(t, r, e));
+                std::vector<cf32> b(2048);
+                CHECK(readIq(r, b));
+                CHECK(source->sampleRate() == 80000);
+                CHECK(f.has("iq_samplerate:96000") && f.has("dds:0,7100000") && f.has("vfo:0,0,7100000") && f.has("iq_start:0"));
+                t.centerHz = 7.2e6;
+                t.sampleRate = 320000;   // capped by the server's advertised IF span
+                f.ddsOffset = 12000;
+                CHECK(source->retune(t, e));
+                CHECK(eventually([&] { return f.has("iq_samplerate:240000") && f.has("dds:0,7200000"); }));
+                CHECK(eventually([&] { return source->sampleRate() == 240000; }));
+                r.clear();
+                CHECK(readIq(r, b));
+                // The input's constant IQ (a carrier on the remote DDS) is shifted up by the 12 kHz centre difference.
+                const auto delta = b[1025] * std::conj(b[1024]);
+                CHECK(std::abs(std::arg(delta) - 0.3141592654f) < 1e-3f);
+                const int before = f.connections;
+                f.dropNow = 1;
+                CHECK(eventually([&] { return f.connections > before && f.count("iq_start:0") == 2; }, 8000));
+                r.clear();
+                CHECK(readIq(r, b));
+                source->stop();
+                CHECK(eventually([&] { return f.has("iq_stop:0"); }));
+                CHECK(!f.anyPrefix("start:") && !f.anyPrefix("trx:") && !f.anyPrefix("tune:") && !f.anyPrefix("audio_"));
+            }
+        }
+        f.stop();
     }
 
     if (fails) { fprintf(stderr, "%d checks failed\n", fails); return 1; }

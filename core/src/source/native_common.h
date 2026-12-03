@@ -697,9 +697,10 @@ void sdrppCaps(DeviceInfo& d);
 // the radios, antennas and LNA range it names); nrspStCaps sets d's ranges and settings from that. nrspParseMessage / nrspMessage: the JSON without a socket.
 // TCI (ExpertSDR3's Transceiver Control Interface over WebSocket, source_tci.cpp), port 50001, receive only: tciProbe connects and waits for "ready;" (remembering the
 // receivers, rate limits and frequency range the greeting names, per address); tciCaps sets d's ranges from that. tciParseCommands: the wire pieces without a socket.
-DeviceInfo tciDevice(const std::string& host, int port);
+// The sdroxide variant expects that server's TCI greeting and uses its IQ stream only.
+DeviceInfo tciDevice(const std::string& host, int port, bool sdroxide = false);
 std::unique_ptr<IqSource> makeTci(const DeviceInfo& d);
-bool tciProbe(const std::string& host, int port, int timeoutMs, std::string& err);
+bool tciProbe(const std::string& host, int port, int timeoutMs, std::string& err, bool sdroxide = false);
 void tciCaps(DeviceInfo& d);
 DeviceInfo nrspStDevice(const std::string& host, int port);
 std::unique_ptr<IqSource> makeNrspSt(const DeviceInfo& d);
